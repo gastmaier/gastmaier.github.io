@@ -1,0 +1,41 @@
+body {
+  --bg-color1: #fbfaf6;
+  --bg-color2: #f3f1e9;
+  --bg-color3: #e8eee8;
+  --bg-color1-faded1: rgba(251, 250, 246, 0.65);
+  --bg-color1-faded2: rgba(251, 250, 246, 0.8);
+  --text-color1: #23322d;
+  --text-color2: #465850;
+  --text-color3: #52675d;
+  --accent-color: #126454;
+  --accent-color-code: #345f42;
+  font-family: system-ui, sans-serif;
+}
+
+body.dark {
+  --bg-color1: #192321;
+  --bg-color2: #222e2b;
+  --bg-color3: #2b3a36;
+  --bg-color1-faded1: rgba(25, 35, 33, 0.65);
+  --bg-color1-faded2: rgba(25, 35, 33, 0.8);
+  --text-color1: #ecf2ee;
+  --text-color2: #becdc6;
+  --text-color3: #a5b8af;
+  --accent-color: #86dfc7;
+  --accent-color-code: #a7e6bd;
+}
+
+@media (prefers-color-scheme: dark) {
+  body:not(.light) {
+    --bg-color1: #192321;
+    --bg-color2: #222e2b;
+    --bg-color3: #2b3a36;
+    --bg-color1-faded1: rgba(25, 35, 33, 0.65);
+    --bg-color1-faded2: rgba(25, 35, 33, 0.8);
+    --text-color1: #ecf2ee;
+    --text-color2: #becdc6;
+    --text-color3: #a5b8af;
+    --accent-color: #86dfc7;
+    --accent-color-code: #a7e6bd;
+  }
+}

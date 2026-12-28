@@ -1,0 +1,8 @@
+// From docs/: sass --no-source-map style/header.scss _static/header.css
+header #right {
+  #logo-org,
+  #show-repotoc,
+  .vertical-divider {
+    display: none;
+  }
+}

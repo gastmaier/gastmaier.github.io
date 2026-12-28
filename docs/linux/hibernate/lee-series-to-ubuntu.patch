@@ -1,0 +1,239 @@
+diff --git a/Documentation/admin-guide/tainted-kernels.rst b/Documentation/admin-guide/tainted-kernels.rst
+index ed1f8f1..f725fb8 100644
+--- a/Documentation/admin-guide/tainted-kernels.rst
++++ b/Documentation/admin-guide/tainted-kernels.rst
+@@ -104,2 +104,3 @@ Bit  Log  Number  Reason that got the kernel tainted
+  19  _/J  524288  userspace used a mutating debug operation in fwctl
++ 20  _/H 1048576  resumed a hibernation image without valid authentication
+ ===  ===  ======  ========================================================
+@@ -191 +192,4 @@ More detailed explanation for tainting
+      cause the device to malfunction in undefined ways.
++
++ 20) ``H`` if authentication of a hibernation image was not enforced and the
++     kernel resumed an image that could not be authenticated.
+diff --git a/arch/x86/include/uapi/asm/setup_data.h b/arch/x86/include/uapi/asm/setup_data.h
+index 2671c4e..ccb79ee 100644
+--- a/arch/x86/include/uapi/asm/setup_data.h
++++ b/arch/x86/include/uapi/asm/setup_data.h
+@@ -16,3 +16,4 @@
+ #define SETUP_KEXEC_KHO			10
+-#define SETUP_ENUM_MAX			SETUP_KEXEC_KHO
++#define SETUP_EFI_SECRET_KEY		16
++#define SETUP_ENUM_MAX			SETUP_EFI_SECRET_KEY
+ 
+diff --git a/arch/x86/kernel/setup.c b/arch/x86/kernel/setup.c
+index ddcf843..316987e 100644
+--- a/arch/x86/kernel/setup.c
++++ b/arch/x86/kernel/setup.c
+@@ -479,2 +479,16 @@ static void __init add_kho(u64 phys_addr, u32 data_len)
+ 
++static void __init remove_setup_data(u64 pa_prev, u64 pa_next)
++{
++	struct setup_data *data;
++
++	if (!pa_prev) {
++		boot_params.hdr.setup_data = pa_next;
++		return;
++	}
++
++	data = early_memremap(pa_prev, sizeof(*data));
++	data->next = pa_next;
++	early_memunmap(data, sizeof(*data));
++}
++
+ static void __init parse_setup_data(void)
+@@ -482,3 +496,3 @@ static void __init parse_setup_data(void)
+ 	struct setup_data *data;
+-	u64 pa_data, pa_next;
++	u64 pa_data, pa_next, pa_prev = 0;
+ 
+@@ -522,3 +536,4 @@ static void __init parse_setup_data(void)
+ 			remove_setup_data(pa_prev, pa_next);
+-			break;
++			pa_data = pa_next;
++			continue;
+ 		default:
+diff --git a/drivers/firmware/efi/Kconfig b/drivers/firmware/efi/Kconfig
+index 29e0729..28df0fe 100644
+--- a/drivers/firmware/efi/Kconfig
++++ b/drivers/firmware/efi/Kconfig
+@@ -292,2 +292,18 @@ config EFI_EMBEDDED_FIRMWARE
+ 
++config EFI_SECRET_KEY
++	bool "EFI secret key"
++	default n
++	depends on EFI_STUB && X86
++	select HIDDEN_AREA
++	help
++	  This option enables the EFI secret key function in EFI stub. EFI
++	  stub wll generate a 512-bit random number that it can be used as
++	  a secret key by HMAC or AES. The secret key will be kept in EFI
++	  oot service variable which is secure when secre boot is enabled.
++	  At runtime, the secret key will be kept in hidden area to prevent
++	  leak from accessing by user space. Hibernation uses EFI secret key
++	  to encrypt hidden area and sign the snapshot image.
++
++	  If unsure, say N.
++
+ config EFI_SBAT
+diff --git a/drivers/firmware/efi/efi-secret-key.c b/drivers/firmware/efi/efi-secret-key.c
+index a3004f3..2b91d4e 100644
+--- a/drivers/firmware/efi/efi-secret-key.c
++++ b/drivers/firmware/efi/efi-secret-key.c
+@@ -22,31 +22,2 @@ static bool skey_regen;
+ 
+-#define EFI_STATUS_STR(_status) \
+-	EFI_##_status : return "EFI_" __stringify(_status)
+-
+-static const char *efi_status_to_str(efi_status_t status)
+-{
+-	switch (status) {
+-	case EFI_STATUS_STR(SUCCESS);
+-	case EFI_STATUS_STR(LOAD_ERROR);
+-	case EFI_STATUS_STR(INVALID_PARAMETER);
+-	case EFI_STATUS_STR(UNSUPPORTED);
+-	case EFI_STATUS_STR(BAD_BUFFER_SIZE);
+-	case EFI_STATUS_STR(BUFFER_TOO_SMALL);
+-	case EFI_STATUS_STR(NOT_READY);
+-	case EFI_STATUS_STR(DEVICE_ERROR);
+-	case EFI_STATUS_STR(WRITE_PROTECTED);
+-	case EFI_STATUS_STR(OUT_OF_RESOURCES);
+-	case EFI_STATUS_STR(NOT_FOUND);
+-	case EFI_STATUS_STR(ABORTED);
+-	case EFI_STATUS_STR(SECURITY_VIOLATION);
+-	}
+-	/*
+-	 * There are two possibilities for this message to be exposed:
+-	 * - Caller feeds a unknown status code from firmware.
+-	 * - A new status code be defined in efi.h but we forgot to update
+-	 *   this function.
+-	 */
+-	return "Unknown efi status";
+-}
+-
+ void __init parse_efi_secret_key_setup(u64 phys_addr, u32 data_len)
+diff --git a/drivers/firmware/efi/libstub/Makefile b/drivers/firmware/efi/libstub/Makefile
+index bd896f3..22e2999 100644
+--- a/drivers/firmware/efi/libstub/Makefile
++++ b/drivers/firmware/efi/libstub/Makefile
+@@ -86,2 +86,3 @@ lib-$(CONFIG_ARM)		+= arm32-stub.o
+ lib-$(CONFIG_ARM64)		+= kaslr.o arm64.o arm64-stub.o smbios.o
++lib-$(CONFIG_EFI_SECRET_KEY)	+= efi_secret_key.o
+ lib-$(CONFIG_X86)		+= x86-stub.o smbios.o
+diff --git a/drivers/firmware/efi/libstub/efi_secret_key.c b/drivers/firmware/efi/libstub/efi_secret_key.c
+index a88425b..b4aa582 100644
+--- a/drivers/firmware/efi/libstub/efi_secret_key.c
++++ b/drivers/firmware/efi/libstub/efi_secret_key.c
+@@ -22,3 +22,3 @@ static struct boot_params *b_params;
+ 
+-const char *efi_status_to_str(efi_status_t status)
++static const char *hibernation_efi_status_str(efi_status_t status)
+ {
+@@ -50,5 +50,3 @@ static void efi_printk_status(char *reason, efi_status_t status)
+ {
+-	efi_printk(reason);
+-	efi_printk((char *)efi_status_to_str(status));
+-	efi_printk("\n");
++	efi_printk("%s%s\n", reason, hibernation_efi_status_str(status));
+ }
+diff --git a/include/linux/panic.h b/include/linux/panic.h
+index a9128bf..5cab583 100644
+--- a/include/linux/panic.h
++++ b/include/linux/panic.h
+@@ -91,3 +91,4 @@ static inline void set_arch_panic_timeout(int timeout, int arch_default_timeout)
+ #define TAINT_FWCTL			19
+-#define TAINT_FLAGS_COUNT		20
++#define TAINT_UNSAFE_HIBERNATE		20
++#define TAINT_FLAGS_COUNT		21
+ #define TAINT_FLAGS_MAX			((1UL << TAINT_FLAGS_COUNT) - 1)
+diff --git a/include/linux/security.h b/include/linux/security.h
+index d6b1aec..7ac74ec 100644
+--- a/include/linux/security.h
++++ b/include/linux/security.h
+@@ -2438,2 +2438,30 @@ static inline int security_lock_kernel_down(const char *where, enum lockdown_rea
+ 
++#ifdef CONFIG_HIDDEN_AREA
++extern void __init hidden_area_init(void);
++extern void * memcpy_to_hidden_area(const void *source, unsigned long size);
++extern bool page_is_hidden(struct page *page);
++extern void clean_hidden_area(void);
++extern int encrypt_backup_hidden_area(void *key, unsigned long key_len);
++extern int decrypt_restore_hidden_area(void *key, unsigned long key_len);
++#else
++static inline void __init hidden_area_init(void) {}
++static inline void * memcpy_to_hidden_area(const void *source, unsigned long size)
++{
++	return NULL;
++}
++static inline bool page_is_hidden(struct page *page)
++{
++	return false;
++}
++static inline void clean_hidden_area(void) {}
++static inline int encrypt_backup_hidden_area(void *key, unsigned long key_len)
++{
++	return 0;
++}
++static inline int decrypt_restore_hidden_area(void *key, unsigned long key_len)
++{
++	return 0;
++}
++#endif
++
+ #endif /* ! __LINUX_SECURITY_H */
+diff --git a/init/main.c b/init/main.c
+index 97e866e..3811f93 100644
+--- a/init/main.c
++++ b/init/main.c
+@@ -1146,2 +1146,3 @@ void start_kernel(void)
+ 	time_ns_init();
++	hidden_area_init();
+ 	key_init();
+diff --git a/kernel/panic.c b/kernel/panic.c
+index e7913c0..0797809 100644
+--- a/kernel/panic.c
++++ b/kernel/panic.c
+@@ -833,2 +833,3 @@ const struct taint_flag taint_flags[TAINT_FLAGS_COUNT] = {
+ 	TAINT_FLAG(FWCTL,			'J', ' '),
++	TAINT_FLAG(UNSAFE_HIBERNATE,		'H', ' '),
+ };
+diff --git a/kernel/power/Kconfig b/kernel/power/Kconfig
+index e243154..023e3cc 100644
+--- a/kernel/power/Kconfig
++++ b/kernel/power/Kconfig
+@@ -84,3 +84,3 @@ config HIBERNATE_VERIFICATION
+ 	bool "Hibernate verification"
+-	depends on HIBERNATION
++	depends on HIBERNATION && EFI_STUB && X86_64
+ 	select EFI_SECRET_KEY
+diff --git a/kernel/power/power.h b/kernel/power/power.h
+index 67b5072..b475261 100644
+--- a/kernel/power/power.h
++++ b/kernel/power/power.h
+@@ -22,2 +22,4 @@ struct swsusp_info {
+ 	unsigned long		size;
++	unsigned long		trampoline_pfn;
++	u8			signature[SNAPSHOT_DIGEST_SIZE];
+ } __aligned(PAGE_SIZE);
+diff --git a/security/hidden_area.c b/security/hidden_area.c
+index d8dc186..eb74c35 100644
+--- a/security/hidden_area.c
++++ b/security/hidden_area.c
+@@ -15,2 +15,3 @@
+ #include <linux/scatterlist.h>
++#include <linux/security.h>
+ #include <linux/string.h>
+diff --git a/tools/debugging/kernel-chktaint b/tools/debugging/kernel-chktaint
+index e1571c0..f0ec1a8 100644
+--- a/tools/debugging/kernel-chktaint
++++ b/tools/debugging/kernel-chktaint
+@@ -213,2 +213,9 @@ else
+ fi
++T=`expr $T / 2`
++if [ `expr $T % 2` -eq 0 ]; then
++	addout " "
++else
++	addout "H"
++	echo " * resumed a hibernation image without valid authentication (#20)"
++fi
+ echo "Raw taint value as int/string: $taint/'$out'"

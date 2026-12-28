@@ -1,0 +1,42 @@
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  build-doc:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - working-directory: docs
+      run: pip3 install -r requirements.txt
+
+    - working-directory: docs
+      run: |
+        sphinx-build -M dirhtml . _build -W --keep-going
+        cp linux/hibernate/lee-series-to-ubuntu.patch _build/dirhtml/linux/hibernate/
+
+    - uses: actions/upload-pages-artifact@v5
+      with:
+        path: docs/_build/dirhtml
+
+  deploy:
+    needs: build-doc
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-slim
+
+    steps:
+    - id: deployment
+      uses: actions/deploy-pages@v5
+

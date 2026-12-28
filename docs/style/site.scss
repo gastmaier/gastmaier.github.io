@@ -1,0 +1,32 @@
+// From docs/: sass --no-source-map style/site.scss _static/site.css
+@mixin palette($paper, $panel, $inset, $ink, $muted, $subtle, $accent, $code) {
+  --bg-color1: #{$paper};
+  --bg-color2: #{$panel};
+  --bg-color3: #{$inset};
+  --bg-color1-faded1: #{rgba($paper, .65)};
+  --bg-color1-faded2: #{rgba($paper, .8)};
+  --text-color1: #{$ink};
+  --text-color2: #{$muted};
+  --text-color3: #{$subtle};
+  --accent-color: #{$accent};
+  --accent-color-code: #{$code};
+}
+
+@mixin dark-palette {
+  @include palette(#192321, #222e2b, #2b3a36, #ecf2ee, #becdc6, #a5b8af, #86dfc7, #a7e6bd);
+}
+
+body {
+  @include palette(#fbfaf6, #f3f1e9, #e8eee8, #23322d, #465850, #52675d, #126454, #345f42);
+  font-family: system-ui, sans-serif;
+}
+
+body.dark {
+  @include dark-palette;
+}
+
+@media (prefers-color-scheme: dark) {
+  body:not(.light) {
+    @include dark-palette;
+  }
+}

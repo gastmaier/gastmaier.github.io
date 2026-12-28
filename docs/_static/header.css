@@ -1,0 +1,5 @@
+header #right #logo-org,
+header #right #show-repotoc,
+header #right .vertical-divider {
+  display: none;
+}
