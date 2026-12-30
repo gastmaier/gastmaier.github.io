@@ -4,6 +4,8 @@ Router tricks
 Accessing your home network is always a little of pain, so below are two tips
 for the FRITZ!Box 7583.
 
+.. _wol:
+
 Wake-on-LAN
 -----------
 
@@ -32,6 +34,8 @@ At Benutzer hinzufügen you can add a user only for the VPS.
 You may also want to adjust ``192.168.178.1``.
 
 To reach your router, check the next session.
+
+.. _vpn:
 
 Wireguard VPN
 -------------

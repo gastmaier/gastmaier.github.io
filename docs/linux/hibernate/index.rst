@@ -1,3 +1,5 @@
+.. _hibernate:
+
 Hibernate with Secure Boot
 ==========================
 
