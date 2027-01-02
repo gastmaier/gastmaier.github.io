@@ -6,6 +6,5 @@ Public notes
 
 
    network/router
-   network/expose-service
    linux/stream
    linux/hibernate/index
